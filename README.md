@@ -111,6 +111,17 @@ cd WorkAgent-web && python server/app.py      # http://127.0.0.1:8765/  （admin
 
 **+ 横向能力：竞品分析工程化** — `/pm-competitive`（两阶段：scan → benchmark）
 
+**+ 代码驱动：基于 Git 仓库出 PRD** — `/prd-from-code <repo>`（已有代码缺 PRD / 二期迭代梳理现状 / 接手遗留系统）
+
+```
+Git 仓库
+    ↓
+[Stage1] code-to-prd          → draft/{manifest.json, pages/*.md, appendix/}（事实底稿）
+    ↓  🔒 Gate（可人工修订底稿）
+[Stage2] prd-writer-general   → PRD.md + PRD-validate.md（规范化 PRD：七段骨架+模块六步+五要素+AC）
+    ↓  （可选接 /pm-tech-spec、/pm-archive）
+```
+
 ### SA Harness（7 模块 - 客户输入 → 方案 → POC/RFP → 报价）
 
 ```
@@ -195,11 +206,12 @@ WorkAgent/
 │   └── content.md                # Content 角色路由器
 │
 ├── commands/
-│   ├── product/                  # PM 10 个命令
+│   ├── product/                  # PM 11 个命令
 │   │   ├── pm-clarify.md          # M2 需求澄清
 │   │   ├── pm-solution.md         # M3 业务方案
 │   │   ├── pm-prototype.md        # M4 原型底稿
-│   │   ├── prd.md                 # M5 PRD + 校验
+│   │   ├── prd.md                 # M5 PRD + 校验（+ --from-code 委派）
+│   │   ├── prd-from-code.md       # 基于 Git 仓库两阶段：code-to-prd → prd-writer-general
 │   │   ├── pm-tech-spec.md        # M6 技术规格书
 │   │   ├── pm-archive.md          # M7 归档
 │   │   ├── pm-pipeline.md         # 端到端主流水线编排器
@@ -238,7 +250,9 @@ WorkAgent/
 │   │   ├── pm-competitive-benchmark/     # 竞品对标方法论
 │   │   └── pm-competitive-strategy/      # 差异化战略方法论
 │   ├── prd/
-│   │   └── prd-writer/            # PM M5 核心 skill
+│   │   ├── prd-writer/            # 从需求描述写 PRD（PDF 10 项 + 四档模式）
+│   │   ├── prd-writer-general/    # 从事实底稿规范化 PRD（七段骨架 + 模块六步 + 五要素 + AC）
+│   │   └── code-to-prd/           # Git 仓库 → 事实底稿（pages/*.md + manifest.json + appendix/）
 │   ├── sa/                       # SA 11 个 skill
 │   │   ├── sa-input-gateway/
 │   │   ├── sa-clarify/

@@ -1,8 +1,8 @@
 ---
 name: prd
-description: PRD 统一入口（v3.2）。唯一生成类 skill = prd-writer，四档模式：outline（1 页对齐）/ feature（单功能详版，PDF 10 项）/ full（多功能完整版）/ update（增量合并）。可叠加 --wireframe / --engineering / --validate（PRD 完整性 & 一致性 & 歧义 & 埋点四类校验）/ --input（引用上游澄清报告/业务方案/原型）。行业无关。
+description: PRD 统一入口（v3.3）。唯一生成类 skill = prd-writer，四档模式：outline（1 页对齐）/ feature（单功能详版，PDF 10 项）/ full（多功能完整版）/ update（增量合并）。可叠加 --wireframe / --engineering / --validate（PRD 完整性 & 一致性 & 歧义 & 埋点四类校验）/ --input（引用上游澄清报告/业务方案/原型）/ --from-code（基于 Git 仓库两阶段生成：code-to-prd → prd-writer-general）。行业无关。
 user-invocable: true
-argument-hint: "<需求描述或 PRD 文件路径> --mode <outline|feature|full|update> [--wireframe] [--engineering] [--validate] [--input <files>] [--lang zh|en]"
+argument-hint: "<需求描述或 PRD 文件路径> --mode <outline|feature|full|update> [--wireframe] [--engineering] [--validate] [--input <files>] [--from-code <repo>] [--lang zh|en]"
 allowed-tools: [Read, Write, Edit, AskUserQuestion]
 harness:
   execute:
@@ -14,22 +14,24 @@ harness:
     mode: one-shot
   memory:
     scope: project
-    reads: [project-context, clarify-history, solution-history, prototype-history]
+    reads: [project-context, clarify-history, solution-history, prototype-history, code-to-prd-history]
   security:
     danger-level: low
 ---
 
-# /prd — PRD 统一入口（v3.2）
+# /prd — PRD 统一入口（v3.3）
 
 ## 一句话
 
-**唯一生成类 skill = `prd-writer`**，四档模式覆盖 PRD 全生命周期，两个可选写作增强 + 一个校验模式 + 一个上游引用参数。
+**唯一生成类 skill = `prd-writer`**，四档模式覆盖 PRD 全生命周期，两个可选写作增强 + 一个校验模式 + 一个上游引用参数 + 一个 Git 仓库入口。
 
-## v3.2 相比 v3.1 的变化
+## v3.3 相比 v3.2 的变化
 
-- ✅ **新增 `--validate`**：跑完 PRD 后自动执行四类校验（完整性 / 一致性 / 歧义文本 / 埋点完整性），输出独立校验报告
-- ✅ **新增 `--input <files>`**：支持引用上游流水线产物（澄清报告 / 业务方案 / 原型 JSON），保证 PRD 与上游一致，避免上下游冲突
-- ✅ **纳入端到端 6 模块流水线**（Module 5）：`/pm-clarify → /pm-solution → /pm-prototype → /prd → /pm-tech-spec`
+- ✅ **新增 `--from-code <repo>`**：基于 Git 仓库生成 PRD，先跑 `code-to-prd` 事实底稿，再用 `prd-writer-general` 规范化，详见 `/prd-from-code`（等价入口）
+- ✅ 明确 `prd-writer` 与 `prd-writer-general` 的职责边界：
+  - `prd-writer`（PDF 10 项 + 四档模式）：**从零 / 从需求描述写的 PRD**
+  - `prd-writer-general`（七段骨架 + 模块六步 + 五要素 + AC 用例）：**从代码事实规范化的事实驱动 PRD**
+- ✅ `--from-code` 等价于 `/prd-from-code <repo>`，参数透传（`--depth / --mode / --validate / --output / --lang`）
 
 ## 用法
 
@@ -51,13 +53,40 @@ harness:
 # ─── 引用上游流水线产物（M5 场景）──────────────────────
 /prd 批量导入发票 --mode full --input ./output/pm-pipeline/xxx/01-clarify-report.md,./02-business-solution.md,./03-prototype/03-prototype-desc.md
 
+# ─── 基于 Git 仓库（v3.3 新增，等价 /prd-from-code）──────
+/prd 发票批量导入 --mode full --from-code ~/work/invoice-portal
+/prd 用户中心二期 --mode full --from-code https://github.com/org/user-center --validate
+
 # ─── 变更类（输入是 PRD 文件 + 变更描述）───────────────
 /prd ./output/PRD-feature-XX.md --mode update 新增批量导入功能
 ```
 
+## `--from-code` 处理规则
+
+当检测到 `--from-code <repo>` 时，本命令**不直接走 `prd-writer`**，而是**委派给 `/prd-from-code`** 执行两阶段流水线：
+
+```
+Stage 1：code-to-prd（读代码 → 事实底稿）
+   ↓
+Stage 2：prd-writer-general（事实底稿 → 规范化 PRD）
+```
+
+同时保留 `--mode`（映射到 prd-writer-general 的 outline/feature/full）和 `--validate`（四类校验）。
+
+**两者互斥**：
+
+| 同时出现的参数 | 处理 |
+|---|---|
+| `--from-code` + `--mode` | 允许，`--mode` 映射到 prd-writer-general 档位 |
+| `--from-code` + `--input` | 忽略 `--input`（fact 底稿已包含上游全部信息） |
+| `--from-code` + `--wireframe/--engineering` | 允许，透传给 Stage 2 |
+| `--from-code` + `--mode update` | 不支持，改走 `/prd ./existing-PRD.md --mode update <描述>` |
+
+
 ## 分派规则
 
-统一加载 `skills/prd/prd-writer/SKILL.md`，通过 `--mode` 参数控制内部路由：
+默认加载 `skills/prd/prd-writer/SKILL.md`，通过 `--mode` 参数控制内部路由；
+**带 `--from-code` 时改加载 `skills/prd/prd-writer-general/SKILL.md`**（事实驱动，七段骨架 + 模块六步 + 五要素 + AC 用例），前置 Stage 1 走 `skills/prd/code-to-prd/SKILL.md`。
 
 | `--mode` | 输入 | 输出 |
 |---|---|---|
@@ -146,6 +175,9 @@ harness:
 ## 自动推断（无 `--mode` 时）
 
 ```
+输入含 --from-code <repo>
+  → 委派 /prd-from-code 走两阶段流水线（Stage1 code-to-prd → Stage2 prd-writer-general）
+
 输入是 <需求描述>（文本，非路径）
   → 用 AskUserQuestion 问：
     - outline（1 页对齐，10 分钟）
@@ -166,6 +198,7 @@ harness:
 
 | 场景 | 用 |
 |---|---|
+| **已有 Git 仓库，要从代码出 PRD** | **`--from-code <repo>` 或 `/prd-from-code`** |
 | 早期想法对齐、立项前沟通 | 本命令 `--mode outline` |
 | 单个功能点（Linear/Jira Issue 级） | 本命令 `--mode feature` |
 | 多功能完整 PRD、正式评审 | 本命令 `--mode full` |
@@ -201,7 +234,16 @@ harness:
 
 ## 归档说明
 
-`skills/prd/` 目录下只保留 `prd-writer` 一个 skill；`skills/pm/pm-prd-validate/`（新增）负责 `--validate` 逻辑。恢复历史 skill：
+`skills/prd/` 目录下保留以下 skill：
+
+| skill | 职责 |
+|------|------|
+| `prd-writer` | **从零 / 从需求描述写 PRD**（PDF 10 项 + 四档模式 + 写作红线自检） |
+| `prd-writer-general` | **从事实底稿规范化 PRD**（七段骨架 + 模块六步 + 五要素表 + AC 用例表），消费 `code-to-prd` 产出 |
+| `code-to-prd` | **Git 仓库 → 事实底稿**（manifests.json + pages/*.md + appendix/），不产出最终 PRD |
+| `pm-prd-validate` | `--validate` 四类校验 |
+
+恢复历史 skill：
 
 ```bash
 git mv skills/prd/_archived/<skill-name> skills/prd/<skill-name>

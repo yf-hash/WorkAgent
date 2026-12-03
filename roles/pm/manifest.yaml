@@ -36,6 +36,11 @@ capabilities:
       - /pm-archive        # 【M7】产物审阅与版本归档
       - /pm-pipeline       # 端到端 6 模块流水线一键编排
 
+  code-driven-prd:
+    description: 基于 Git 仓库的 PRD 生成能力（事实底稿 → 规范化 PRD）
+    commands:
+      - /prd-from-code     # 【两阶段】code-to-prd 事实底稿 → prd-writer-general 规范化 PRD
+
   competitive-analysis:
     description: 竞品分析工程化能力（横向能力，可独立跑，也可为主流水线提供输入）
     commands:
@@ -124,6 +129,69 @@ workflows:
         gate: none
 
   # ------------------------------------------------------------
+  # 基于 Git 仓库的 PRD 生成（两阶段）
+  # 事实底稿（code-to-prd）→ 规范化 PRD（prd-writer-general）
+  # 适用于：已有代码但没有 PRD / 二期迭代前梳理现状 / 接手遗留系统
+  # 与 end-to-end-pipeline 的差异：跳过 M2-M4（澄清/方案/原型），
+  # 直接以代码事实作为输入，从 M5 PRD 起步，可选继续 M6-M7
+  # ------------------------------------------------------------
+  code-driven-prd:
+    trigger:
+      - "基于代码写 PRD"
+      - "从代码生成 PRD"
+      - "基于仓库写 PRD"
+      - "从 Git 仓库写 PRD"
+      - "逆向还原需求"
+      - "代码转文档"
+      - "已有代码补 PRD"
+      - "读代码出 PRD"
+      - "代码逆向 PRD"
+    description: 基于 Git 仓库的 PRD 一键生成（code-to-prd → prd-writer-general）
+    output-dir: ./output/prd-from-code/{repo-name}-{yyyymmdd}/
+    stages:
+      - id: S1
+        command: /prd-from-code
+        args: "{repo}"
+        purpose: 【Stage1】code-to-prd 事实底稿（页面清单 / 字段 / 交互 / 接口 / 枚举 / 页面关系）
+        produces:
+          - draft/README.md
+          - draft/manifest.json
+          - draft/pages/*.md
+          - draft/appendix/枚举值字典.md
+          - draft/appendix/页面关系图.md
+          - draft/appendix/接口清单.md
+        gate:
+          type: human-review
+          prompt: "「事实底稿」已生成（模块数 / 页面数 / 接口数 / 待确认项见 manifest.json），请确认或驳回重跑"
+      - id: S2
+        command: /prd-from-code --skip-stage1 --mode full
+        args: "draft/"
+        purpose: 【Stage2】prd-writer-general 规范化 PRD（七段骨架 + 模块六步 + 五要素表 + AC 用例表）
+        produces:
+          - PRD.md
+          - PRD-validate.md
+        gate:
+          type: human-review
+          prompt: "规范化 PRD 已生成，可修改，确认后可继续 /pm-tech-spec 与 /pm-archive"
+      - id: M6-OPTIONAL
+        command: /pm-tech-spec
+        args: "PRD.md"
+        purpose: 【可选 M6】产品技术规格书
+        produces:
+          - 05-tech-spec.md
+        gate:
+          type: human-review
+          prompt: "技术规格书已生成，确认后可归档"
+      - id: M7-OPTIONAL
+        command: /pm-archive
+        args: "{output-dir}"
+        purpose: 【可选归档】版本号、变更历史、README 索引
+        produces:
+          - README.md
+          - CHANGELOG.md
+        gate: none
+
+  # ------------------------------------------------------------
   # 竞品分析工程化流水线（横向能力）
   # 两阶段：scan（发现+情报）→ benchmark（对标+定位+战略）
   # 可独立跑，也可为端到端主流水线的 M2/M3/M5 提供输入
@@ -171,6 +239,8 @@ workflows:
 # 单点直达（识别到明确单一 command 时，跳过计划流程）
 # ============================================================
 single-shot:
+  - trigger: ["基于代码写 PRD", "从代码生成 PRD", "基于仓库写 PRD", "从 Git 仓库写 PRD", "逆向还原需求", "代码转文档", "已有代码补 PRD", "读代码出 PRD"]
+    command: /prd-from-code
   - trigger: ["需求澄清", "澄清报告", "需求歧义", "一句话需求"]
     command: /pm-clarify
   - trigger: ["业务方案", "功能拆解", "P0 P1 P2", "优先级拆解"]
